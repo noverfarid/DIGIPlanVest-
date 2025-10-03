@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DIGIPlanVest - تطبيق مالي سلوكي (محلي وسريع)</title>
+    <!-- تحميل Tailwind CSS وإعداد الألوان المخصصة -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تضمين أيقونات Lucide -->
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+    <!-- مكتبة marked لتحويل Markdown إلى HTML (لعرض خطة النصيحة) -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script>
+        // إعداد لوحة الألوان المخصصة
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'digi-primary': '#0A2463',   // الأزرق الداكن الأساسي
+                        'digi-secondary': '#38A3A5', // الأخضر المائي (الإيجابي/الادخار)
+                        'digi-danger': '#E63946',    // الأحمر
+                        'digi-luxury': '#9D4EDD',    // البنفسجي (الرفاهية)
+                        'digi-background': '#f1f5f9', // لون خلفية هادئ (Slate-100)
+                        'digi-success': '#10B981',   // أخضر للتأكيد (جديد)
+                        'digi-warning': '#F59E0B',   // برتقالي للتنبيه (جديد)
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* خط "Cairo" لملائمة اللغة العربية بشكل أفضل */
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap');
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: theme('colors.digi-background');
+            padding-bottom: 70px; /* مساحة لشريط التنقل السفلي */
+        }
+        /* تحديد أقصى عرض لإعطاء إحساس التطبيق الهاتفي */
+        .app-container {
+            max-width: 640px; /* max-w-xl */
+            margin-left: auto;
+            margin-right: auto;
+            background-color: theme('colors.digi-background');
+        }
+        /* تصميم زر الإضافة العائم في شريط التنقل */
+        #nav-add-btn {
+            transform: translateY(-50%);
+            box-shadow: 0 10px 20px rgba(10, 36, 99, 0.4);
+            transition: all 0.3s;
+        }
+        #nav-add-btn:hover {
+            transform: translateY(-60%) scale(1.05);
+        }
+        /* تصميم بطاقة التصنيف في شاشة الإضافة */
+        .category-card {
+            transition: all 0.1s;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            border: 2px solid transparent;
+        }
+        .category-card:hover {
+            box-shadow: 0 8px 12px rgba(0,0,0,0.1);
+        }
+        .category-card.selected {
+            border-color: theme('colors.digi-primary');
+            box-shadow: 0 0 0 3px rgba(10, 36, 99, 0.2);
+        }
+        /* تصميم أزرار النوع السلوكي - تعديل الألوان حسب الطلب */
+        .behavior-selector {
+            transition: all 0.2s;
+            border-width: 2px;
+        }
+        /* اللون الأخضر للأسايسة/الادخار */
+        .behavior-selector[data-behavior="essential"] {
+            border-color: theme('colors.digi-success');
+            color: theme('colors.digi-success');
+            background-color: theme('colors.digi-success', '100');
+        }
+        .behavior-selector[data-behavior="essential"].selected {
+            background-color: theme('colors.digi-success');
+            color: white;
+            border-color: theme('colors.digi-success');
+        }
+        /* اللون الأحمر للرفاهية */
+        .behavior-selector[data-behavior="luxury"] {
+            border-color: theme('colors.digi-danger'); 
+            color: theme('colors.digi-danger');
+            background-color: theme('colors.digi-danger', '100');
+        }
+        .behavior-selector[data-behavior="luxury"].selected {
+            background-color: theme('colors.digi-danger');
+            color: white;
+            border-color: theme('colors.digi-danger');
+        }
+        /* لإزالة الخلفية عند عدم الاختيار */
+        .behavior-selector:not(.selected) {
+             background-color: theme('colors.digi-background');
+             color: theme('colors.digi-primary');
+        }
+        
+    </style>
+</head>
+<body>
+
+    <div class="app-container min-h-screen">
+        <!-- شاشة التحميل (أصبحت أسرع بكثير لأننا لا ننتظر Firebase) -->
+        <div id="loading" class="text-center text-gray-500 my-20">
+            <div class="animate-spin inline-block w-8 h-8 border-4 border-digi-primary border-t-transparent rounded-full"></div>
+            <p class="mt-2">جاري تهيئة النظام المالي المحلي...</p>
+        </div>
+
+        <!-- المحتوى الرئيسي -->
+        <main id="main-content" class="p-4 hidden pb-16"> 
+            
+            <!-- 1. شاشة الرئيسية (Home) -->
+            <section id="page-home" class="page-view hidden">
+                <header class="mb-6">
+                    <h1 class="text-2xl font-bold text-gray-800">مرحباً بك!</h1>
+                    <div class="flex justify-between items-center text-sm text-gray-500">
+                        <span>إدارة ذكية وقرارات واعية</span>
+                        <code id="user-id-display" class="text-xs text-digi-primary bg-blue-100 p-1 rounded break-all">مستخدم محلي</code>
+                    </div>
+                </header>
+                
+                <!-- بطاقة الملخص الموحدة -->
+                <div class="bg-digi-primary text-white p-6 rounded-3xl shadow-xl mb-6" id="balance-card">
+                    <p class="text-sm opacity-80 mb-2">الرصيد الإجمالي</p>
+                    <p id="total-balance" class="text-4xl font-extrabold mb-4">0.00 ج.م</p>
+                    <div class="grid grid-cols-3 text-center border-t border-white/20 pt-4">
+                        <div>
+                            <p class="text-xs opacity-70">إيرادات</p>
+                            <p id="total-income" class="font-bold text-sm">0.00 ج.م</p>
+                        </div>
+                        <div class="border-x border-white/20">
+                            <p class="text-xs opacity-70">مصروفات</p>
+                            <p id="total-expenses" class="font-bold text-sm">0.00 ج.م</p>
+                        </div>
+                        <div>
+                            <p class="text-xs opacity-70">المتبقي</p>
+                            <p id="total-remaining" class="font-bold text-sm">0.00 ج.م</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- التحليل السلوكي والادخار (محدث) -->
+                <div class="bg-white p-6 rounded-xl shadow-lg mb-6">
+                    <h2 class="text-xl font-semibold text-gray-700 mb-4 flex items-center">
+                        <i data-lucide="bar-chart-2" class="w-5 h-5 ml-2 text-digi-primary"></i>
+                        قرارات الإنفاق السلوكي
+                    </h2>
+                    
+                    <div class="space-y-4">
+                        <!-- نسبة الرفاهية -->
+                        <div class="border-b pb-3">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-gray-600 font-medium">نسبة الرفاهية</span>
+                                <span id="luxury-percentage" class="text-2xl font-extrabold text-digi-danger">0%</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-3">
+                                <div id="luxury-bar" class="h-3 rounded-full bg-digi-danger transition-all duration-500" style="width: 0%;"></div>
+                            </div>
+                        </div>
+
+                        <!-- نسبة الأساسية/الادخار (جديد) -->
+                         <div class="border-b pb-3">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-gray-600 font-medium">نسبة الأساسية/الادخار</span>
+                                <span id="essential-percentage" class="text-2xl font-extrabold text-digi-secondary">0%</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-3">
+                                <div id="essential-bar" class="h-3 rounded-full bg-digi-secondary transition-all duration-500" style="width: 0%;"></div>
+                            </div>
+                        </div>
+
+                        <!-- خطتك المالية اليومية (جديد في الرئيسية) -->
+                        <div class="bg-gray-50 p-3 rounded-lg">
+                            <div class="flex justify-between items-center">
+                                <p class="text-sm font-semibold text-gray-700 flex items-center">
+                                     <i data-lucide="zap" class="w-4 h-4 ml-1 text-digi-primary"></i>
+                                     الميزانية اليومية المقترحة:
+                                </p>
+                                <span id="daily-budget-home" class="font-extrabold text-digi-primary">0 ج.م</span>
+                            </div>
+                             <p id="daily-tip-home" class="text-xs mt-1 text-gray-500"></p>
+                        </div>
+                    </div>
+
+                    <p class="text-sm text-gray-500 mt-4" id="behavioral-tip">
+                        لتحقيق الاستقرار، حافظ على نسبة الرفاهية أقل من 25% من إجمالي مصروفاتك الشهرية.
+                    </p>
+                </div>
+
+                <!-- سجل القرارات الأخيرة -->
+                <div class="bg-white p-6 rounded-xl shadow-lg">
+                    <h2 class="text-xl font-semibold text-gray-700 mb-4">سجل القرارات المالية</h2>
+                    <div id="transactions-list-home" class="space-y-3">
+                        <p id="no-transactions-home" class="text-center text-gray-500 p-4">لا توجد معاملات بعد. اضغط على زر الإضافة!</p>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- 2. شاشة الإضافة (Add/Expense Form) -->
+            <section id="page-add" class="page-view hidden">
+                <h2 class="text-3xl font-bold text-gray-800 mb-2">إضافة نفقة/إيراد</h2>
+                <p class="text-gray-500 mb-6">سجل مصروفاتك بوعي</p>
+
+                <form id="transaction-form" class="space-y-6 bg-white p-6 rounded-xl shadow-lg">
+                    
+                    <!-- اختيار نوع المعاملة (إيراد أو مصروف) -->
+                    <div class="mb-6">
+                        <label class="block text-lg font-medium text-gray-700 mb-3">نوع العملية</label>
+                        <div class="flex space-x-4 space-x-reverse">
+                            <button type="button" data-type="expense" class="type-selector flex-1 py-3 px-4 rounded-xl font-bold border-4 border-digi-danger text-digi-danger bg-red-50 selected">
+                                مصروف
+                            </button>
+                            <button type="button" data-type="income" class="type-selector flex-1 py-3 px-4 rounded-xl font-bold border-2 border-gray-300 text-digi-secondary bg-teal-50">
+                                إيراد
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- اختيار التصنيف (بطاقات) -->
+                    <div>
+                        <label class="block text-lg font-medium text-gray-700 mb-3">اختر التصنيف الوظيفي</label>
+                        <div id="category-cards" class="grid grid-cols-4 sm:grid-cols-5 gap-3">
+                            <!-- سيتم ملؤها بواسطة JavaScript -->
+                        </div>
+                    </div>
+                    
+                    <!-- حقل المبلغ -->
+                    <div>
+                        <label for="amount" class="block text-lg font-medium text-gray-700 mb-2">المبلغ (ج.م)</label>
+                        <input type="number" id="amount" placeholder="أدخل المبلغ" required
+                            class="w-full p-4 border border-gray-300 rounded-xl focus:ring-digi-primary focus:border-digi-primary text-xl font-bold" min="0.01" step="0.01">
+                    </div>
+
+                    <!-- حقل الوصف -->
+                    <div>
+                        <label for="description" class="block text-lg font-medium text-gray-700 mb-2">الوصف</label>
+                        <input type="text" id="description" placeholder="وصف النفقة/الإيراد" required
+                            class="w-full p-4 border border-gray-300 rounded-xl focus:ring-digi-primary focus:border-digi-primary">
+                    </div>
+
+                    <!-- نوع الإنفاق السلوكي (يظهر فقط للمصروفات) - تم تعديل الألوان هنا -->
+                    <div id="behavioral-type-group" class="border-t pt-4">
+                        <label class="block text-lg font-medium text-gray-700 mb-3">نوع النفقة السلوكي</label>
+                        <div class="flex space-x-4 space-x-reverse">
+                            <button type="button" data-behavior="essential" class="behavior-selector flex-1 py-3 px-4 rounded-xl font-bold flex items-center justify-center selected">
+                                <i data-lucide="check-circle" class="w-5 h-5 ml-2"></i>
+                                أساسية/ادخار
+                            </button>
+                            <button type="button" data-behavior="luxury" class="behavior-selector flex-1 py-3 px-4 rounded-xl font-bold flex items-center justify-center">
+                                <i data-lucide="alert-triangle" class="w-5 h-5 ml-2"></i>
+                                رفاهية
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="submit-btn" class="w-full py-4 bg-digi-primary text-white font-semibold rounded-xl hover:opacity-90 focus:outline-none focus:ring-4 focus:ring-blue-300 mt-6 transition duration-200">
+                        إضافة القرار المالي
+                    </button>
+                    <!-- رسالة التنبيه المخصص -->
+                    <div id="message-box" class="mt-4 p-3 rounded-lg text-sm hidden"></div>
+                </form>
+            </section>
+
+            <!-- 3. شاشة الحصالة (Saving Goals) -->
+            <section id="page-saving" class="page-view hidden">
+                <h2 class="text-3xl font-bold text-gray-800 mb-6">الحصالة الرقمية (أهداف الادخار)</h2>
+                
+                <!-- نموذج إضافة هدف جديد -->
+                <div class="bg-white p-6 rounded-xl shadow-lg mb-6">
+                    <h3 class="text-xl font-semibold text-gray-700 mb-4 flex items-center border-b pb-2">
+                         <i data-lucide="plus-circle" class="w-5 h-5 ml-2 text-digi-secondary"></i>
+                         إضافة هدف ادخار جديد
+                    </h3>
+                    <form id="goal-form" class="space-y-4">
+                        <div>
+                            <label for="goal-name" class="block text-sm font-medium text-gray-700 mb-1">اسم الهدف</label>
+                            <input type="text" id="goal-name" placeholder="شراء سيارة، رحلة سياحية..." required
+                                class="w-full p-3 border border-gray-300 rounded-lg focus:ring-digi-secondary focus:border-digi-secondary">
+                        </div>
+                        <div>
+                            <label for="goal-target" class="block text-sm font-medium text-gray-700 mb-1">المبلغ المطلوب (ج.م)</label>
+                            <input type="number" id="goal-target" placeholder="20000" required
+                                class="w-full p-3 border border-gray-300 rounded-lg focus:ring-digi-secondary focus:border-digi-secondary" min="100">
+                        </div>
+                        <button type="submit" id="add-goal-btn" class="w-full py-3 bg-digi-secondary text-white font-semibold rounded-xl hover:opacity-90 transition duration-200">
+                            تأكيد إضافة الهدف
+                        </button>
+                         <div id="goal-message-box" class="mt-2 p-3 rounded-lg text-sm hidden"></div>
+                    </form>
+                </div>
+                
+                <!-- قائمة الأهداف النشطة -->
+                <div id="goals-list" class="space-y-4">
+                     <p id="no-goals" class="text-center text-gray-500 p-4 hidden">لا توجد أهداف ادخار نشطة. ابدأ بإضافة هدف!</p>
+                    <!-- سيتم عرض الأهداف هنا -->
+                </div>
+            </section>
+            
+             <!-- 4. شاشة التنبيهات (Alerts/Tips) -->
+            <section id="page-alerts" class="page-view hidden">
+                <h2 class="text-3xl font-bold text-gray-800 mb-6">مركز الإرشاد والتنبيهات</h2>
+                
+                <!-- قسم النصائح الإحترافية -->
+                <div class="bg-white p-6 rounded-xl shadow-lg mb-6">
+                    <h3 class="text-xl font-semibold text-gray-700 mb-4 flex items-center border-b pb-2">
+                         <i data-lucide="trending-up" class="w-5 h-5 ml-2 text-digi-primary"></i>
+                         إرشادات استثمارية ومالية متقدمة
+                    </h3>
+                    <ul class="space-y-4 text-gray-700 text-sm">
+                        <li class="p-3 bg-blue-50 rounded-lg border-l-4 border-digi-primary">
+                            <h4 class="font-bold mb-1">قاعدة 50/30/20 الذهبية</h4>
+                            <p>تنصح هذه القاعدة بتخصيص **50% للاحتياجات الأساسية (السكن، الغذاء)**، و **30% للكماليات (الترفيه، المطاعم)**، و **20% للادخار والاستثمار** أولاً بأول.</p>
+                        </li>
+                        <li class="p-3 bg-blue-50 rounded-lg border-l-4 border-digi-primary">
+                            <h4 class="font-bold mb-1">الاستثمار مقابل الادخار</h4>
+                            <p>الادخار هو تأمين للمستقبل القريب (مثل صندوق الطوارئ). أما **الاستثمار فهو مضاعفة لأموالك على المدى الطويل** لمواجهة التضخم وتحقيق الاستقلال المالي.</p>
+                        </li>
+                         <li class="p-3 bg-blue-50 rounded-lg border-l-4 border-digi-primary">
+                            <h4 class="font-bold mb-1">متى تحوش ومتى تصرف؟</h4>
+                            <p>**حوش (ادخر/استثمر) أولاً** بعد استلام راتبك مباشرة (قاعدة "ادفع لنفسك أولاً"). **اصرف المتبقي** ضمن ميزانية واعية لتجنب الإنفاق العشوائي.</p>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- التنبيهات الذكية (تفاعلية) -->
+                <div class="space-y-4" id="alerts-list">
+                    <!-- سيتم ملؤها بواسطة JavaScript -->
+                    <div class="text-center text-gray-500 p-4">لا توجد تنبيهات جديدة حالياً.</div>
+                </div>
+            </section>
+            
+             <!-- 5. شاشة التحليلات (Analysis) -->
+            <section id="page-analysis" class="page-view hidden">
+                <h2 class="text-3xl font-bold text-gray-800 mb-6">رؤى مالية وتحليلات</h2>
+                
+                <!-- قسم التحليل اليومي -->
+                <div class="bg-white p-6 rounded-xl shadow-lg mb-6">
+                    <h3 class="text-xl font-semibold text-gray-700 mb-4 flex items-center border-b pb-2">
+                        <i data-lucide="zap" class="w-5 h-5 ml-2 text-digi-secondary"></i>
+                        خطتك المالية اليومية
+                    </h3>
+                    <div class="space-y-3">
+                        <p class="flex justify-between text-gray-600"><span>الميزانية اليومية المقترحة:</span><span id="daily-budget-analysis" class="font-bold text-digi-secondary">0 ج.م</span></p>
+                        <p class="flex justify-between text-gray-600"><span>إجمالي مصروف اليوم:</span><span id="daily-expense-total" class="font-bold text-digi-danger">0 ج.م</span></p>
+                    </div>
+                    
+                    <div class="mt-4 p-4 bg-gray-100 rounded-lg">
+                        <p class="text-sm font-semibold mb-2">مستوى الإنفاق اليومي: <span id="daily-spending-percent" class="font-extrabold text-digi-primary">0%</span></p>
+                        <div class="w-full bg-gray-300 rounded-full h-4">
+                            <!-- شريط التقدم اليومي -->
+                            <div id="daily-spending-bar" class="h-4 rounded-full transition-all duration-500" style="background-color: #0A2463; width: 0%;"></div>
+                        </div>
+                        <p id="daily-tip" class="text-xs mt-2 text-gray-500"></p>
+                    </div>
+                </div>
+
+
+                <!-- توزيع النفقات (سلوكي) -->
+                <div class="bg-white p-6 rounded-xl shadow-lg mb-6">
+                    <h3 class="text-xl font-semibold text-gray-700 mb-4">توزيع النفقات (سلوكي)</h3>
+                    <div class="flex justify-around text-center py-4 border-y">
+                        <div>
+                            <span class="inline-block w-4 h-4 rounded-full bg-digi-secondary ml-1"></span>
+                            <p class="font-bold text-gray-700">أساسية/ادخار</p>
+                            <p class="text-2xl text-digi-secondary font-extrabold" id="essential-total">0 ج.م</p>
+                        </div>
+                         <div>
+                            <span class="inline-block w-4 h-4 rounded-full bg-digi-danger ml-1"></span>
+                            <p class="font-bold text-gray-700">رفاهية</p>
+                            <p class="text-2xl text-digi-luxury font-extrabold" id="luxury-total">0 ج.م</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- توليد خطة إرشادية (نصيحة) - ميزة جديدة -->
+                <div class="bg-white p-6 rounded-xl shadow-lg mb-6">
+                    <h3 class="text-xl font-semibold text-gray-700 mb-4 flex items-center border-b pb-2">
+                        <i data-lucide="brain" class="w-5 h-5 ml-2 text-digi-luxury"></i>
+                        توليد خطة إرشادية (نصيحة)
+                    </h3>
+                    <button id="generate-advice-btn" class="w-full py-3 bg-digi-luxury text-white font-semibold rounded-xl hover:opacity-90 transition duration-200">
+                        توليد خطة نصيحة مخصصة
+                    </button>
+                    <div id="advice-output" class="mt-4 p-4 bg-gray-50 rounded-lg text-gray-700 hidden">
+                        <div id="advice-loading" class="text-center hidden">
+                            <div class="animate-spin inline-block w-6 h-6 border-4 border-digi-luxury border-t-transparent rounded-full"></div>
+                            <p class="mt-2 text-sm">جاري تحليل بياناتك واقتراح الخطة...</p>
+                        </div>
+                        <div id="advice-content" class="text-sm leading-relaxed prose prose-sm max-w-none"></div>
+                    </div>
+                </div>
+
+                <!-- خطة الإنفاق والحسابات الشهرية -->
+                <div class="bg-white p-6 rounded-xl shadow-lg">
+                    <h3 class="text-xl font-semibold text-gray-700 mb-4 flex items-center">
+                         <i data-lucide="clipboard-list" class="w-5 h-5 ml-2 text-digi-primary"></i>
+                         حسابات التدفق النقدي الشهري
+                    </h3>
+                    <ul class="space-y-3 text-gray-600">
+                        <li class="flex justify-between border-b pb-2"><span>صافي التدفق النقدي الشهري:</span><span id="net-monthly-flow" class="font-bold text-digi-primary">0 ج.م</span></li>
+                        <li class="flex justify-between border-b pb-2"><span>الأيام المتبقية في الشهر (على أساس 30 يوم):</span><span id="days-remaining" class="font-bold">0 يوم</span></li>
+                        <li class="flex justify-between"><span>مؤشر السيولة المالية (المتبقي الإجمالي):</span><span id="total-remaining-analysis" class="font-bold text-digi-secondary">0 ج.م</span></li>
+                    </ul>
+                </div>
+            </section>
+
+        </main>
+        
+        <!-- شريط التنقل السفلي الثابت (Bottom Navigation Bar) -->
+        <nav id="bottom-nav" class="fixed bottom-0 left-0 w-full border-t border-gray-200 bg-white shadow-2xl z-50">
+             <div class="app-container flex justify-around h-16 px-2 relative">
+                
+                <!-- زر إضافة عائم (مركز) -->
+                <button id="nav-add-btn" class="absolute top-0 transform -translate-x-1/2 left-1/2 w-14 h-14 bg-digi-primary text-white rounded-full flex items-center justify-center text-3xl font-bold nav-item" data-target="page-add">
+                    +
+                </button>
+
+                <!-- أزرار التنقل -->
+                <div class="flex justify-between w-full">
+                    <button class="nav-item flex flex-col items-center justify-center p-2 text-sm text-digi-primary selected" data-target="page-home">
+                        <i data-lucide="home" class="w-6 h-6"></i>
+                        الرئيسية
+                    </button>
+                    <button class="nav-item flex flex-col items-center justify-center p-2 text-sm text-gray-500" data-target="page-saving">
+                        <i data-lucide="piggy-bank" class="w-6 h-6"></i>
+                        الحصالة
+                    </button>
+                    <!-- مسافة لزر الإضافة العائم -->
+                    <div class="w-16"></div> 
+                    <button id="alerts-nav-item" class="nav-item flex flex-col items-center justify-center p-2 text-sm text-gray-500 relative" data-target="page-alerts">
+                        <i data-lucide="bell" class="w-6 h-6"></i>
+                        تنبيهات
+                        <!-- شعار التنبيهات (جديد) -->
+                        <span id="alert-badge" class="absolute top-2 right-4 w-3 h-3 bg-digi-danger rounded-full hidden border border-white"></span>
+                    </button>
+                     <button class="nav-item flex flex-col items-center justify-center p-2 text-sm text-gray-500" data-target="page-analysis">
+                        <i data-lucide="activity" class="w-6 h-6"></i>
+                        تحليلات
+                    </button>
+                </div>
+            </div>
+        </nav>
+    </div>
+
+    <!-- منطق التطبيق (محلي باستخدام localStorage بدلاً من Firebase) -->
+    <script>
+        
+        lucide.createIcons();
+
+        // **1. دوال localStorage المساعدة (تم استبدال Firebase بها)**
+        
+        const TRANSACTION_KEY = 'digiplan_transactions_v1';
+        const GOALS_KEY = 'saving_goals_v1';
+
+        /**
+         * جلب البيانات من localStorage
+         * @param {string} key 
+         * @returns {Array} قائمة البيانات المحفوظة
+         */
+        function getData(key) {
+            const data = localStorage.getItem(key);
+            if (data) {
+                try {
+                    return JSON.parse(data);
+                } catch (e) {
+                    console.error(`Error parsing data for key ${key}:`, e);
+                    return [];
+                }
+            }
+            return [];
+        }
+
+        /**
+         * حفظ البيانات في localStorage
+         * @param {string} key 
+         * @param {Array} data 
+         */
+        function saveData(key, data) {
+            localStorage.setItem(key, JSON.stringify(data));
+        }
+
+
+        const COLORS = {
+            primary: '#0A2463',
+            secondary: '#38A3A5',
+            danger: '#E63946',
+            luxury: '#9D4EDD',
+            success: '#10B981',
+            warning: '#F59E0B'
+        };
+
+        // إعداد الفئات (التصنيفات الوظيفية) مع الأيقونات
+        const categories = {
+            expense: [
+                { value: 'food', label: 'طعام', icon: 'utensils' },
+                { value: 'transport', label: 'مواصلات', icon: 'car' },
+                { value: 'shopping', label: 'تسوق', icon: 'shopping-bag' },
+                { value: 'bills', label: 'فواتير', icon: 'receipt' },
+                { value: 'health', label: 'صحة', icon: 'heart' },
+                { value: 'education', label: 'تعليم', icon: 'graduation-cap' },
+                { value: 'entertainment', label: 'ترفيه', icon: 'party-popper' },
+                { value: 'work', label: 'عمل', icon: 'briefcase' },
+                { value: 'home', label: 'منزل', icon: 'home' },
+                { value: 'responsibility', label: 'مسؤولية', icon: 'zap' },
+                { value: 'other', label: 'أخرى', icon: 'more-horizontal' }
+            ],
+            income: [
+                { value: 'salary', label: 'راتب', icon: 'credit-card' },
+                { value: 'investment', label: 'استثمار', icon: 'trending-up' },
+                { value: 'gift', label: 'هدية/منحة', icon: 'gift' },
+                { value: 'other', label: 'أخرى', icon: 'circle-plus' }
+            ]
+        };
+        
+        let selectedTransactionType = 'expense';
+        let selectedCategoryValue = null;
+        let selectedBehavioralType = 'essential';
+
+        // متغير لحساب الأيام المتتالية لتسجيل المعاملات
+        let consecutiveTransactionDays = 0;
+
+        // متغيرات لتخزين الإحصائيات لاستخدامها في توليد النصيحة
+        const globalStats = {
+            totalBalance: 0,
+            totalExpenses: 0,
+            totalIncome: 0,
+            luxuryPercent: 0,
+            allTransactions: [],
+            daysRemaining: 0, // أضيف ليكون متاحاً بسهولة
+        };
+
+        // العناصر الأساسية في الواجهة
+        const loadingEl = document.getElementById('loading');
+        const mainContentEl = document.getElementById('main-content');
+        const userIdDisplayEl = document.getElementById('user-id-display');
+        const transactionForm = document.getElementById('transaction-form');
+        const categoryCardsEl = document.getElementById('category-cards');
+        const behavioralTypeGroup = document.getElementById('behavioral-type-group');
+        const transactionsListHomeEl = document.getElementById('transactions-list-home');
+        const noTransactionsHomeEl = document.getElementById('no-transactions-home');
+        const balanceEl = document.getElementById('total-balance');
+        const incomeEl = document.getElementById('total-income');
+        const expensesEl = document.getElementById('total-expenses');
+        const remainingEl = document.getElementById('total-remaining');
+        const messageBox = document.getElementById('message-box');
+        const submitBtn = document.getElementById('submit-btn');
+        const luxuryPercentageEl = document.getElementById('luxury-percentage');
+        const luxuryBarEl = document.getElementById('luxury-bar');
+        const essentialPercentageEl = document.getElementById('essential-percentage');
+        const essentialBarEl = document.getElementById('essential-bar');
+        const dailyBudgetHomeEl = document.getElementById('daily-budget-home');
+        const dailyTipHomeEl = document.getElementById('daily-tip-home');
+        const essentialTotalEl = document.getElementById('essential-total');
+        const luxuryTotalEl = document.getElementById('luxury-total');
+        const netMonthlyFlowEl = document.getElementById('net-monthly-flow');
+        const daysRemainingEl = document.getElementById('days-remaining');
+        const dailyBudgetAnalysisEl = document.getElementById('daily-budget-analysis');
+        const dailyExpenseTotalEl = document.getElementById('daily-expense-total');
+        const dailySpendingPercentEl = document.getElementById('daily-spending-percent');
+        const dailySpendingBarEl = document.getElementById('daily-spending-bar');
+        const dailyTipEl = document.getElementById('daily-tip');
+        const totalRemainingAnalysisEl = document.getElementById('total-remaining-analysis');
+        const balanceCardEl = document.getElementById('balance-card');
+        const navItems = document.querySelectorAll('.nav-item');
+        const pageViews = document.querySelectorAll('.page-view');
+        
+        // عناصر الحصالة الجديدة
+        const goalForm = document.getElementById('goal-form');
+        const goalMessageBox = document.getElementById('goal-message-box');
+        const addGoalBtn = document.getElementById('add-goal-btn');
+        const goalsListEl = document.getElementById('goals-list');
+        const noGoalsEl = document.getElementById('no-goals');
+        const alertsListEl = document.getElementById('alerts-list');
+        const alertBadgeEl = document.getElementById('alert-badge');
+        const generateAdviceBtn = document.getElementById('generate-advice-btn');
+        const adviceOutputEl = document.getElementById('advice-output');
+
+        let currentTotalBalance = 0; // للحفظ المؤقت لغرض المساهمة
+        let currentAlertCount = 0; // لحساب التنبيهات الجديدة
+        
+        // **2. الدوال المساعدة** ----------------------------------------------------------------
+
+        function formatCurrency(amount) {
+            // تحديث العملة إلى الجنيه المصري (EGP)
+            return new Intl.NumberFormat('ar-EG', {
+                style: 'currency',
+                currency: 'EGP', 
+                minimumFractionDigits: 2
+            }).format(amount).replace('EGP', 'ج.م'); // استبدال رمز EGP بـ ج.م
+        }
+
+        function showMessage(text, isError = false, targetBox = messageBox) {
+            targetBox.textContent = text;
+            targetBox.className = `mt-4 p-3 rounded-lg text-sm ${isError ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`;
+            targetBox.style.display = 'block';
+            setTimeout(() => {
+                targetBox.style.display = 'none';
+            }, 4000);
+        }
+
+        function navigate(targetId) {
+            pageViews.forEach(page => page.classList.add('hidden'));
+            document.getElementById(targetId).classList.remove('hidden');
+
+            navItems.forEach(item => {
+                const target = item.getAttribute('data-target');
+                const isSelected = target === targetId;
+
+                item.classList.toggle('selected', isSelected);
+                item.classList.toggle('text-digi-primary', isSelected);
+                item.classList.toggle('text-gray-500', !isSelected);
+                
+                if (item.id !== 'nav-add-btn') {
+                    const icon = item.querySelector('i');
+                    if (icon) {
+                        icon.style.color = isSelected ? COLORS.primary : '#6b7280'; // gray-500
+                    }
+                }
+            });
+            
+            if (targetId === 'page-alerts') {
+                currentAlertCount = 0;
+                alertBadgeEl.classList.add('hidden');
+            }
+            
+            if (targetId !== 'page-analysis') {
+                 adviceOutputEl.classList.add('hidden');
+            }
+
+            // إعادة تحميل البيانات عند التنقل لضمان التحديث
+            loadDataAndRender();
+            lucide.createIcons();
+        }
+
+        // بناء بطاقات التصنيف في شاشة الإضافة
+        function renderCategoryCards() {
+            const currentCategories = categories[selectedTransactionType];
+            categoryCardsEl.innerHTML = '';
+            
+            selectedCategoryValue = null; 
+
+            currentCategories.forEach(cat => {
+                const isExpense = selectedTransactionType === 'expense';
+                const colorClass = isExpense ? 'text-digi-primary' : 'text-digi-secondary';
+                
+                const card = document.createElement('div');
+                card.className = `category-card bg-white p-2 rounded-xl flex flex-col items-center text-center border-2 border-gray-100 hover:border-digi-primary/50`;
+                card.setAttribute('data-category', cat.value);
+                
+                card.innerHTML = `
+                    <i data-lucide="${cat.icon}" class="w-6 h-6 ${colorClass} mb-1"></i>
+                    <span class="text-xs font-medium text-gray-700">${cat.label}</span>
+                `;
+                
+                card.addEventListener('click', () => {
+                    document.querySelectorAll('.category-card').forEach(c => c.classList.remove('selected', 'border-digi-primary', 'border-4'));
+                    card.classList.add('selected', 'border-digi-primary', 'border-4');
+                    selectedCategoryValue = cat.value;
+                });
+                
+                categoryCardsEl.appendChild(card);
+            });
+            
+            behavioralTypeGroup.style.display = (selectedTransactionType === 'expense') ? 'block' : 'none';
+
+            lucide.createIcons();
+        }
+        
+        // **3. منطق تهيئة التطبيق (استبدال Firebase)** ----------------------------------------
+
+        function initApp() {
+            // لا حاجة لانتظار التوثيق، التطبيق محلي ومستعد للعمل فوراً
+            userIdDisplayEl.textContent = 'مستخدم محلي (localStorage)';
+            loadingEl.style.display = 'none';
+            mainContentEl.classList.remove('hidden');
+            
+            renderCategoryCards();
+            loadDataAndRender(); // تحميل البيانات الأولية
+            navigate('page-home'); 
+        }
+
+        // دالة مجمعة لتحميل البيانات وتحديث الواجهة
+        function loadDataAndRender() {
+            const transactions = loadTransactions();
+            const goals = loadSavingGoals();
+            
+            // تحديث الواجهة بناءً على البيانات الجديدة
+            renderData(transactions);
+            renderGoals(goals);
+            calculateConsecutiveDays(transactions);
+            renderAlerts(transactions);
+        }
+
+
+        // **4. منطق حفظ المعاملات (localStorage)** --------------------------------------------
+
+        async function addTransaction(e) {
+            e.preventDefault();
+            if (!selectedCategoryValue) {
+                showMessage("الرجاء اختيار تصنيف وظيفي للمعاملة بالضغط على أيقونة.", true);
+                return;
+            }
+
+            const amount = parseFloat(document.getElementById('amount').value);
+            const description = document.getElementById('description').value.trim();
+            const type = selectedTransactionType;
+            const category = selectedCategoryValue;
+            let behavioralType = null;
+            
+            if (type === 'expense') {
+                behavioralType = selectedBehavioralType;
+            }
+
+            if (isNaN(amount) || amount <= 0 || !description) {
+                showMessage("الرجاء ملء جميع الحقول بشكل صحيح.", true);
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'جاري الإضافة...';
+
+            try {
+                // 1. جلب البيانات الحالية
+                const transactions = getData(TRANSACTION_KEY);
+                
+                // 2. إضافة المعاملة الجديدة (مع استخدام new Date().toISOString() بدلاً من serverTimestamp())
+                transactions.push({
+                    id: Date.now().toString(), // توليد ID محلي بسيط
+                    amount: amount,
+                    type: type, 
+                    category: category,
+                    description: description,
+                    behavioralType: behavioralType, 
+                    timestamp: new Date().toISOString(), // محاكاة ختم الوقت
+                });
+                
+                // 3. حفظ البيانات المحدثة
+                saveData(TRANSACTION_KEY, transactions);
+                
+                // 4. تحديث الواجهة والعودة للصفحة الرئيسية
+                loadDataAndRender(); 
+                
+                showMessage("تمت إضافة المعاملة بنجاح!");
+                transactionForm.reset();
+                document.querySelectorAll('.category-card').forEach(c => c.classList.remove('selected', 'border-digi-primary', 'border-4'));
+                selectedCategoryValue = null;
+                selectedBehavioralType = 'essential';
+                document.querySelector('.type-selector[data-type="expense"]').click(); 
+                document.querySelector('.behavior-selector[data-behavior="essential"]').click();
+                
+                navigate('page-home'); 
+
+            } catch (error) {
+                console.error("Error adding document: ", error);
+                showMessage(`خطأ في إضافة المعاملة: ${error.message}`, true);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'إضافة القرار المالي';
+            }
+        }
+
+        // **5. منطق حفظ الأهداف المالية (localStorage)** --------------------------------------
+        
+        function loadSavingGoals() {
+             // جلب الأهداف من localStorage
+             return getData(GOALS_KEY);
+        }
+
+        async function addSavingGoal(e) {
+            e.preventDefault();
+            
+            const name = document.getElementById('goal-name').value.trim();
+            const target = parseFloat(document.getElementById('goal-target').value);
+            
+            if (!name || isNaN(target) || target <= 0) {
+                showMessage("الرجاء إدخال اسم ومبلغ صحيحين للهدف.", true, goalMessageBox);
+                return;
+            }
+
+            addGoalBtn.disabled = true;
+            addGoalBtn.textContent = 'جاري الحفظ...';
+
+            try {
+                // 1. جلب البيانات الحالية
+                const goals = getData(GOALS_KEY);
+                
+                // 2. إضافة الهدف الجديد
+                goals.push({
+                    id: Date.now().toString(),
+                    name: name,
+                    targetAmount: target,
+                    currentAmount: 0, 
+                    createdAt: new Date().toISOString(),
+                });
+                
+                // 3. حفظ البيانات المحدثة وتحديث الواجهة
+                saveData(GOALS_KEY, goals);
+                renderGoals(goals); // تحديث القائمة فوراً
+                
+                showMessage("تمت إضافة الهدف بنجاح!", false, goalMessageBox);
+                goalForm.reset();
+
+            } catch (error) {
+                console.error("Error adding goal: ", error);
+                showMessage(`خطأ في إضافة الهدف: ${error.message}`, true, goalMessageBox);
+            } finally {
+                addGoalBtn.disabled = false;
+                addGoalBtn.textContent = 'تأكيد إضافة الهدف';
+            }
+        }
+
+        // **6. منطق المساهمة في الأهداف المالية (localStorage)** --------------------------------
+
+        function showCustomPrompt(title, goalTarget, currentAmount, callback) {
+            const modal = document.createElement('div');
+            modal.className = 'fixed inset-0 bg-black bg-opacity-50 z-[100] flex items-center justify-center p-4';
+            modal.innerHTML = `
+                <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-sm">
+                    <h3 class="text-xl font-bold text-digi-primary mb-3">${title}</h3>
+                    <p class="text-sm text-gray-600 mb-4">الهدف: ${formatCurrency(goalTarget)} / الحالي: ${formatCurrency(currentAmount)}</p>
+                    
+                    <label for="contribution-amount" class="block text-sm font-medium text-gray-700 mb-1">مبلغ المساهمة (ج.م)</label>
+                    <input type="number" id="contribution-amount" placeholder="أدخل المبلغ" min="0.01" step="0.01"
+                        class="w-full p-3 border border-gray-300 rounded-lg focus:ring-digi-primary focus:border-digi-primary text-lg font-semibold mb-4">
+                    
+                    <div class="flex justify-end space-x-2 space-x-reverse">
+                        <button id="cancel-btn" class="py-2 px-4 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition">إلغاء</button>
+                        <button id="confirm-btn" class="py-2 px-4 bg-digi-secondary text-white rounded-lg hover:bg-digi-secondary/90 transition">تأكيد الإضافة</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+
+            const input = modal.querySelector('#contribution-amount');
+            const confirmBtn = modal.querySelector('#confirm-btn');
+            const cancelBtn = modal.querySelector('#cancel-btn');
+
+            confirmBtn.addEventListener('click', () => {
+                const amount = parseFloat(input.value);
+                document.body.removeChild(modal);
+                callback(amount);
+            });
+
+            cancelBtn.addEventListener('click', () => {
+                document.body.removeChild(modal);
+                callback(null); 
+            });
+            
+            input.focus();
+        }
+
+        async function contributeToGoal(goalId, goalName, goalTarget, currentGoalAmount) {
+            
+            showCustomPrompt(`إضافة مساهمة لهدف "${goalName}"`, goalTarget, currentGoalAmount, async (contribution) => {
+                
+                if (contribution === null || isNaN(contribution) || contribution <= 0) {
+                    if (contribution !== null) showMessage("الرجاء إدخال مبلغ موجب صحيح للمساهمة.", true, goalMessageBox);
+                    return;
+                }
+
+                if (contribution > currentTotalBalance) {
+                    showMessage(`عذراً، المبلغ المدخل (${formatCurrency(contribution)}) أكبر من رصيدك الحالي (${formatCurrency(currentTotalBalance)}).`, true, goalMessageBox);
+                    return;
+                }
+                
+                const originalText = addGoalBtn.textContent;
+                addGoalBtn.disabled = true;
+                addGoalBtn.textContent = 'جاري المساهمة...';
+
+
+                try {
+                    // 1. تحديث رصيد الهدف في localStorage
+                    const goals = getData(GOALS_KEY);
+                    const goalIndex = goals.findIndex(g => g.id === goalId);
+                    
+                    if (goalIndex > -1) {
+                         goals[goalIndex].currentAmount += contribution;
+                         saveData(GOALS_KEY, goals);
+                    } else {
+                         throw new Error("Goal not found.");
+                    }
+
+
+                    // 2. تسجيلها كمعاملة مصروف/ادخار (خصم من الرصيد الكلي) في localStorage
+                    const transactions = getData(TRANSACTION_KEY);
+                    transactions.push({
+                        id: Date.now().toString(),
+                        amount: contribution,
+                        type: 'expense', 
+                        category: 'goal', 
+                        description: `مساهمة في هدف: ${goalName}`,
+                        behavioralType: 'essential',
+                        timestamp: new Date().toISOString(),
+                    });
+                    saveData(TRANSACTION_KEY, transactions);
+
+
+                    showMessage(`تم إضافة ${formatCurrency(contribution)} لهدف "${goalName}" بنجاح.`, false, goalMessageBox);
+                    loadDataAndRender(); // تحديث الواجهة بالكامل
+
+                } catch (error) {
+                    console.error("Error contributing to goal: ", error);
+                    showMessage(`خطأ في المساهمة: ${error.message}`, true, goalMessageBox);
+                } finally {
+                    addGoalBtn.disabled = false;
+                    addGoalBtn.textContent = originalText;
+                }
+            });
+        }
+
+
+        // **7. منطق عرض البيانات (Real-time Simulation)** -----------------------------------
+        
+        function loadTransactions() {
+             // جلب البيانات من localStorage والفرز (محاكاة onSnapshot)
+             const transactions = getData(TRANSACTION_KEY);
+             
+             // الفرز حسب ختم الوقت (الأحدث أولاً)
+             transactions.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+             
+             globalStats.allTransactions = transactions;
+             
+             return transactions;
+        }
+
+        // نفس الدوال المتبقية تعمل بشكل طبيعي على البيانات التي تم جلبها محلياً:
+        
+        function calculateConsecutiveDays(transactions) {
+            if (transactions.length === 0) {
+                consecutiveTransactionDays = 0;
+                return;
+            }
+
+            // تجميع المعاملات حسب اليوم
+            const dates = transactions.map(t => {
+                const date = t.timestamp ? new Date(t.timestamp) : new Date();
+                return date.toDateString();
+            });
+            
+            const uniqueDates = [...new Set(dates)];
+            uniqueDates.sort((a, b) => new Date(b) - new Date(a)); // الأحدث أولاً
+
+            consecutiveTransactionDays = 0;
+            let currentDate = new Date();
+            currentDate.setHours(0, 0, 0, 0);
+
+            for (let i = 0; i < uniqueDates.length; i++) {
+                const transactionDate = new Date(uniqueDates[i]);
+                transactionDate.setHours(0, 0, 0, 0);
+
+                const diffTime = Math.abs(currentDate - transactionDate);
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+                if (diffDays === consecutiveTransactionDays) {
+                    consecutiveTransactionDays++;
+                } else if (diffDays === consecutiveTransactionDays + 1) {
+                    break; 
+                } else if (diffDays > 1 && consecutiveTransactionDays === 0) {
+                     consecutiveTransactionDays = 0; 
+                     break;
+                } else {
+                     break;
+                }
+                currentDate = transactionDate; 
+            }
+             const todayString = new Date().toDateString();
+             const isTodayRecorded = uniqueDates[0] === todayString;
+             if(isTodayRecorded && consecutiveTransactionDays === 0) {
+                 consecutiveTransactionDays = 1;
+             }
+        }
+
+        function renderGoals(goals) {
+            goalsListEl.innerHTML = '';
+            
+            if (goals.length === 0) {
+                noGoalsEl.classList.remove('hidden');
+            } else {
+                noGoalsEl.classList.add('hidden');
+
+                goals.forEach(goal => {
+                    const current = goal.currentAmount || 0;
+                    const percentage = Math.min(100, (current / goal.targetAmount) * 100).toFixed(1);
+                    const isComplete = percentage >= 100;
+                    
+                    const goalItem = document.createElement('div');
+                    goalItem.className = `bg-white p-6 rounded-xl shadow-lg border-r-4 ${isComplete ? 'border-digi-secondary' : 'border-digi-primary'}`;
+                    
+                    goalItem.innerHTML = `
+                        <div class="flex items-center mb-4">
+                            <i data-lucide="target" class="w-7 h-7 ml-3 ${isComplete ? 'text-digi-secondary' : 'text-digi-primary'}"></i>
+                            <h3 class="text-xl font-semibold text-gray-700">${goal.name}</h3>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-3 mb-2">
+                            <div class="h-3 rounded-full bg-digi-secondary" style="width: ${percentage}%;"></div>
+                        </div>
+                        <div class="flex justify-between text-sm text-gray-600 mb-4">
+                            <span>تم تحقيقه: <span class="font-bold text-digi-secondary">${percentage}%</span></span>
+                             ${isComplete ? '<span class="text-digi-secondary font-bold">🎉 تم الانتهاء!</span>' : ''}
+                        </div>
+                        <div class="flex justify-between text-lg font-bold text-gray-800">
+                            <span>المدخر الحالي: ${formatCurrency(current)}</span>
+                            <span>الهدف: ${formatCurrency(goal.targetAmount)}</span>
+                        </div>
+                        <button class="contribute-btn w-full mt-4 py-3 bg-digi-primary text-white rounded-lg hover:bg-opacity-90 transition duration-200"
+                            data-id="${goal.id}"
+                            data-name="${goal.name}"
+                            data-target="${goal.targetAmount}"
+                            data-current="${current}" 
+                            ${isComplete ? 'disabled style="opacity: 0.5;"' : ''}>
+                            ${isComplete ? 'الهدف مكتمل' : 'إضافة مساهمة +'}
+                        </button>
+                    `;
+                    
+                    goalsListEl.appendChild(goalItem);
+                });
+                
+                goalsListEl.querySelectorAll('.contribute-btn').forEach(btn => {
+                    btn.onclick = () => { 
+                        const id = btn.getAttribute('data-id');
+                        const name = btn.getAttribute('data-name');
+                        const target = parseFloat(btn.getAttribute('data-target'));
+                        const current = parseFloat(btn.getAttribute('data-current'));
+                        contributeToGoal(id, name, target, current);
+                    };
+                });
+
+                lucide.createIcons();
+            }
+        }
+        
+        function renderAlerts(transactions) {
+            alertsListEl.innerHTML = ''; 
+            currentAlertCount = 0;
+            let alerts = [];
+
+            const lastTransaction = transactions.length > 0 ? transactions[0] : null;
+
+            if (consecutiveTransactionDays >= 1) {
+                alerts.push({
+                    icon: 'check-circle',
+                    color: 'digi-secondary',
+                    title: 'تهنئة على الوعي المالي!',
+                    message: `هذا هو اليوم **${consecutiveTransactionDays}** على التوالي الذي تسجل فيه جميع نفقاتك بوعي. استمر في بناء هذه العادة القوية!`,
+                    type: 'success'
+                });
+            }
+
+            const dailyBudget = calculateDailyBudget(globalStats.totalBalance);
+            const todayExpensesTotal = transactions
+                .filter(t => t.type === 'expense' && t.timestamp && new Date(t.timestamp).toDateString() === new Date().toDateString())
+                .reduce((sum, t) => sum + (t.amount || 0), 0);
+                
+            const dailySpendingRatio = dailyBudget > 0 ? todayExpensesTotal / dailyBudget : 0;
+
+            if (dailyBudget > 0 && dailySpendingRatio >= 1.0) {
+                 alerts.push({
+                    icon: 'alert-triangle',
+                    color: 'digi-danger',
+                    title: 'تجاوز الميزانية اليومية',
+                    message: `لقد صرفت **${formatCurrency(todayExpensesTotal)}**، وهو ما يتجاوز ميزانيتك اليومية المقترحة (${formatCurrency(dailyBudget)}) بنسبة **${((dailySpendingRatio - 1) * 100).toFixed(0)}%**. توقف عن الإنفاق اليوم!`,
+                    type: 'warning'
+                });
+            } else if (dailyBudget > 0 && dailySpendingRatio >= 0.8) {
+                 alerts.push({
+                    icon: 'clock',
+                    color: 'digi-warning',
+                    title: 'قرب تجاوز الميزانية',
+                    message: `لقد صرفت **${(dailySpendingRatio * 100).toFixed(0)}%** من ميزانيتك اليومية. تبقى لديك **${formatCurrency(dailyBudget - todayExpensesTotal)}** لليوم. كن حذراً في الساعات القادمة.`,
+                    type: 'warning'
+                });
+            }
+
+             const goals = getData(GOALS_KEY);
+             if (goals.length === 0) {
+                 alerts.push({
+                     icon: 'piggy-bank',
+                     color: 'digi-primary',
+                     title: 'ابني حصالتك الرقمية!',
+                     message: 'لم تقم بإنشاء أي أهداف ادخار بعد. البدء بهدف صغير هو خطوتك الأولى نحو الحرية المالية.',
+                     type: 'info'
+                 });
+             }
+             
+             if (lastTransaction && lastTransaction.type === 'expense' && globalStats.totalBalance > 0 && lastTransaction.category !== 'goal') {
+                 if (lastTransaction.amount > (globalStats.totalBalance * 0.5)) {
+                      alerts.push({
+                        icon: 'credit-card',
+                        color: 'digi-luxury',
+                        title: 'تحذير إنفاق كبير',
+                        message: `لقد سجلت مصروفاً كبيراً بقيمة **${formatCurrency(lastTransaction.amount)}**. هذا المبلغ يمثل أكثر من نصف (${(lastTransaction.amount / globalStats.totalBalance * 100).toFixed(0)}%) من رصيدك المتبقي. راجع قرارك المالي!`,
+                        type: 'danger'
+                    });
+                 }
+             }
+             
+             if (lastTransaction && lastTransaction.type === 'income' && 
+                 lastTransaction.timestamp && new Date(lastTransaction.timestamp).toDateString() === new Date().toDateString()) {
+                 alerts.push({
+                     icon: 'arrow-down-circle',
+                     color: 'digi-primary',
+                     title: 'تلقيت إيراداً جديداً!',
+                     message: `تم إضافة **${formatCurrency(lastTransaction.amount)}** لحسابك. هل خصصت جزءاً منه للادخار والاستثمار؟`,
+                     type: 'info'
+                 });
+             }
+             
+             currentAlertCount = alerts.length;
+             if (currentAlertCount > 0) {
+                 alertBadgeEl.classList.remove('hidden');
+             } else {
+                 alertBadgeEl.classList.add('hidden');
+             }
+
+
+            if (alerts.length === 0) {
+                 alertsListEl.innerHTML = '<div class="text-center text-gray-500 p-4">لا توجد تنبيهات جديدة حالياً.</div>';
+            } else {
+                alerts.forEach(alert => {
+                    let borderColor = '';
+                    let colorClass = '';
+                    switch (alert.type) {
+                        case 'success':
+                            borderColor = 'border-digi-secondary';
+                            colorClass = 'text-digi-secondary';
+                            break;
+                        case 'warning':
+                            borderColor = 'border-digi-warning';
+                            colorClass = 'text-digi-warning';
+                            break;
+                        case 'danger':
+                            borderColor = 'border-digi-danger';
+                            colorClass = 'text-digi-danger';
+                            break;
+                        case 'info':
+                        default:
+                            borderColor = 'border-digi-primary';
+                            colorClass = 'text-digi-primary';
+                            break;
+                    }
+
+                    const alertHtml = `
+                        <div class="bg-white p-4 rounded-xl shadow-md flex items-start border-r-4 ${borderColor}">
+                            <i data-lucide="${alert.icon}" class="w-6 h-6 ml-3 ${colorClass} flex-shrink-0 mt-1"></i>
+                            <div>
+                                <h3 class="font-bold text-gray-700">${alert.title}</h3>
+                                <p class="text-sm text-gray-600">${alert.message.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}</p>
+                            </div>
+                        </div>
+                    `;
+                    alertsListEl.innerHTML += alertHtml;
+                });
+            }
+            lucide.createIcons();
+        }
+
+        function calculateDailyBudget(totalRemaining) {
+            const today = new Date();
+            const currentDayOfMonth = today.getDate();
+            
+            const totalDaysInMonth = 30; 
+            let remainingDays = totalDaysInMonth - currentDayOfMonth + 1; 
+
+            if (currentDayOfMonth > totalDaysInMonth) {
+                 remainingDays = 1; 
+            }
+            
+            if (remainingDays <= 0) {
+                remainingDays = 1;
+            }
+
+            const budget = Math.max(0, totalRemaining) / remainingDays;
+            
+            globalStats.daysRemaining = remainingDays;
+            
+            return budget;
+        }
+
+        
+        function renderData(transactions) {
+            let totalIncome = 0;
+            let totalExpenses = 0;
+            let totalEssential = 0;
+            let totalLuxury = 0;
+            let dailyExpenseTotal = 0;
+            const todayString = new Date().toDateString();
+
+            transactionsListHomeEl.innerHTML = '';
+            
+            if (transactions.length === 0) {
+                noTransactionsHomeEl.classList.remove('hidden');
+            } else {
+                noTransactionsHomeEl.classList.add('hidden');
+
+                transactions.forEach(t => {
+                    const amount = t.amount || 0;
+                    
+                    if (t.type === 'income') {
+                        totalIncome += amount;
+                    } else {
+                        totalExpenses += amount;
+                        if (t.behavioralType === 'essential' || t.category === 'goal') {
+                            totalEssential += amount;
+                        } else if (t.behavioralType === 'luxury') {
+                            totalLuxury += amount;
+                        }
+                        
+                        // استخدام new Date(t.timestamp) لمعالجة التاريخ المخزن كـ ISO string
+                        if (t.timestamp && new Date(t.timestamp).toDateString() === todayString) {
+                            dailyExpenseTotal += amount;
+                        }
+                    }
+                    
+                    const categoryData = categories[t.type]?.find(c => c.value === t.category);
+                    const categoryIcon = categoryData ? categoryData.icon : (t.category === 'goal' ? 'piggy-bank' : 'tag');
+                    let categoryLabel = categoryData ? categoryData.label : (t.category === 'goal' ? 'تحويل للأهداف' : 'غير مصنف');
+                    
+                    let amountPrefix = ''; 
+                    let displayColor = t.type === 'income' ? 'digi-secondary' : 'digi-danger';
+                    
+                    if (t.type === 'expense') {
+                        if (t.category === 'goal') {
+                            displayColor = 'digi-primary';
+                            categoryLabel = 'تحويل للأهداف (ادخار)';
+                        } else {
+                            amountPrefix = '-';
+                            displayColor = 'digi-danger';
+                        }
+                    } else {
+                        amountPrefix = '+';
+                        displayColor = 'digi-secondary';
+                    }
+
+                    let behavioralTag = '';
+                    if (t.type === 'expense') {
+                        let color = '';
+                        let text = '';
+                        if (t.behavioralType === 'essential' || t.category === 'goal') {
+                            color = 'text-digi-success';
+                            text = 'أساسية/ادخار';
+                        } else if (t.behavioralType === 'luxury') {
+                            color = 'text-digi-danger';
+                            text = 'رفاهية';
+                        }
+                        behavioralTag = `<span class="text-xs ${color}">${text}</span>`;
+                    }
+
+
+                    const transactionItem = document.createElement('div');
+                    transactionItem.className = `transaction-item flex items-center justify-between p-3 rounded-lg bg-gray-50 hover:bg-white transition`;
+                    transactionItem.innerHTML = `
+                            <div class="flex items-center space-x-3 space-x-reverse min-w-0">
+                                <i data-lucide="${categoryIcon}" class="w-5 h-5 text-gray-500 flex-shrink-0"></i>
+                                <div class="min-w-0">
+                                    <p class="font-semibold text-gray-800 truncate">${t.description}</p>
+                                    <p class="text-xs text-gray-500 flex items-center space-x-1 space-x-reverse">
+                                        <span>${categoryLabel}</span>
+                                        ${t.type === 'expense' ? `<span>&bull;</span> ${behavioralTag}` : ''}
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="text-left font-extrabold text-base text-${displayColor} flex-shrink-0">
+                                ${amountPrefix} ${formatCurrency(amount)}
+                            </div>
+                        `;
+                    transactionsListHomeEl.appendChild(transactionItem);
+                });
+                lucide.createIcons();
+            }
+
+            // تحديث الملخصات والإحصائيات العامة
+            const totalBalance = totalIncome - totalExpenses;
+            currentTotalBalance = totalBalance;
+            
+            balanceEl.textContent = formatCurrency(totalBalance);
+            incomeEl.textContent = formatCurrency(totalIncome);
+            expensesEl.textContent = formatCurrency(totalExpenses);
+            remainingEl.textContent = formatCurrency(totalBalance);
+            totalRemainingAnalysisEl.textContent = formatCurrency(totalBalance);
+            
+            balanceCardEl.style.backgroundColor = (totalBalance < 0) ? COLORS.danger : COLORS.primary;
+
+            let luxuryPercent = 0;
+            let essentialPercent = 0;
+            if (totalExpenses > 0) {
+                luxuryPercent = (totalLuxury / totalExpenses) * 100;
+                essentialPercent = (totalEssential / totalExpenses) * 100;
+            }
+            
+            globalStats.totalBalance = totalBalance;
+            globalStats.totalExpenses = totalExpenses;
+            globalStats.totalIncome = totalIncome;
+            globalStats.luxuryPercent = luxuryPercent;
+
+
+            luxuryPercentageEl.textContent = `${luxuryPercent.toFixed(1)}%`;
+            luxuryBarEl.style.width = `${Math.min(100, luxuryPercent)}%`;
+            
+            essentialPercentageEl.textContent = `${essentialPercent.toFixed(1)}%`;
+            essentialBarEl.style.width = `${Math.min(100, essentialPercent)}%`;
+            
+            essentialTotalEl.textContent = formatCurrency(totalEssential);
+            luxuryTotalEl.textContent = formatCurrency(totalLuxury);
+            
+            const netMonthlyFlow = totalIncome - totalExpenses;
+            netMonthlyFlowEl.textContent = formatCurrency(netMonthlyFlow);
+            netMonthlyFlowEl.className = `font-bold ${netMonthlyFlow >= 0 ? 'text-digi-primary' : 'text-digi-danger'}`;
+
+            const dailyBudget = calculateDailyBudget(totalBalance);
+            
+            daysRemainingEl.textContent = `${globalStats.daysRemaining} يوم`;
+            
+            dailyBudgetAnalysisEl.textContent = formatCurrency(dailyBudget);
+            dailyBudgetHomeEl.textContent = formatCurrency(dailyBudget);
+
+            dailyExpenseTotalEl.textContent = formatCurrency(dailyExpenseTotal);
+            let spendingPercent = 0;
+            let barColor = COLORS.primary;
+            let tip = `لديك **${formatCurrency(dailyBudget)}** لإنفاقها اليوم للحفاظ على خطتك الشهرية.`;
+            
+            if (dailyBudget > 0) {
+                spendingPercent = (dailyExpenseTotal / dailyBudget) * 100;
+                
+                if (spendingPercent > 100) {
+                    barColor = COLORS.danger;
+                    tip = `**تحذير:** لقد تجاوزت ميزانيتك اليومية! لتعويض ذلك، يجب أن تقلل من إنفاقك غداً.`;
+                } else if (spendingPercent > 80) {
+                    barColor = COLORS.warning;
+                    tip = `**تنبيه:** لقد اقتربت من حدود ميزانيتك اليومية. فكر جيداً قبل أي مصروف إضافي.`;
+                } else if (spendingPercent > 50) {
+                    barColor = COLORS.luxury;
+                    tip = `**إيجابي:** لقد استهلكت أكثر من نصف ميزانيتك. لديك سيولة متبقية لليوم.`;
+                }
+            }
+
+            dailySpendingPercentEl.textContent = `${Math.min(100, spendingPercent).toFixed(1)}%`;
+            dailySpendingBarEl.style.width = `${Math.min(100, spendingPercent)}%`;
+            dailySpendingBarEl.style.backgroundColor = barColor;
+            dailyTipEl.innerHTML = tip;
+            dailyTipHomeEl.innerHTML = `**المصروف اليومي:** ${formatCurrency(dailyExpenseTotal)} | ${Math.min(100, spendingPercent).toFixed(0)}% من الميزانية.`;
+        }
+
+        // **8. منطق توليد خطة النصيحة (Gemini API - تم التعديل بذكاء)** ------------------------------
+        
+        async function generateFinancialAdvice() {
+            const adviceLoadingEl = document.getElementById('advice-loading');
+            const adviceContentEl = document.getElementById('advice-content');
+            
+            adviceOutputEl.classList.remove('hidden');
+            adviceLoadingEl.classList.remove('hidden');
+            adviceContentEl.innerHTML = '';
+            generateAdviceBtn.disabled = true;
+            generateAdviceBtn.textContent = 'جاري تحليل البيانات...';
+
+            try {
+                const summary = {
+                    totalBalance: globalStats.totalBalance,
+                    totalExpenses: globalStats.totalExpenses,
+                    totalIncome: globalStats.totalIncome,
+                    luxuryPercentage: globalStats.luxuryPercent,
+                    allTransactions: globalStats.allTransactions,
+                    top5LuxuryExpenses: globalStats.allTransactions
+                        .filter(t => t.type === 'expense' && t.behavioralType === 'luxury')
+                        .sort((a, b) => b.amount - a.amount)
+                        .slice(0, 5)
+                        .map(t => `${t.description} (${t.category}) - ${formatCurrency(t.amount)}`),
+                    daysRemaining: globalStats.daysRemaining,
+                };
+                
+                // **1. تحقق من وجود معاملات - الرسالة المطلوبة**
+                if (summary.allTransactions.length === 0 || summary.totalIncome === 0) {
+                    adviceContentEl.innerHTML = '<p class="text-digi-primary font-bold">الرجاء تسجيل بعض المعاملات (وخاصة إيراد شهري) أولاً ليتمكن المستشار المالي من تحليل بياناتك بدقة.</p>';
+                    generateAdviceBtn.disabled = false;
+                    generateAdviceBtn.textContent = 'توليد خطة نصيحة مخصصة';
+                    adviceLoadingEl.classList.add('hidden');
+                    return; // الخروج المبكر
+                }
+
+                const totalIncome = summary.totalIncome;
+                const totalExpenses = summary.totalExpenses;
+                // حساب نسبة المصروفات من إجمالي الدخل
+                let spendingRatio = totalIncome > 0 ? (totalExpenses / totalIncome) : 100; 
+
+                let statusDescription = "";
+                let immediateFocus = "";
+
+                // **2. تحديد الخطة بناءً على نسبة المصروفات من الدخل الشهري**
+                if (spendingRatio >= 0.75) {
+                    // 75% فأكثر: وضع حرج
+                    statusDescription = "وضع مالي حرج للغاية. لقد استهلكت أكثر من ثلاثة أرباع دخلك (75%) في المصروفات. يجب اتخاذ إجراءات فورية وحاسمة لتجنب العجز.";
+                    immediateFocus = "وضع خطة طوارئ: **تجميد كافة نفقات الرفاهية والكماليات** حتى نهاية الشهر، ومراجعة وتقليص النفقات الأساسية قدر الإمكان. التركيز المطلق على زيادة السيولة.";
+                } else if (spendingRatio >= 0.50) {
+                    // 50% إلى 75%: وضع معتدل يميل للإجهاد
+                    statusDescription = "وضع مالي يميل إلى الإجهاد. لقد استهلكت أكثر من نصف دخلك (50%+)، مما يترك مجالاً محدوداً للادخار والاستثمار. يجب مراقبة الإنفاق بحذر شديد.";
+                    immediateFocus = "تنفيذ قاعدة 50/30/20 بشكل صارم: تقليص المصروفات غير الأساسية إلى 20% كحد أقصى، وتوجيه 30% من الدخل المتبقي للادخار/الاستثمار **قبل** أي إنفاق آخر.";
+                } else if (spendingRatio >= 0.25) {
+                    // 25% إلى 50%: وضع جيد ومتحكم به
+                    statusDescription = "وضع مالي جيد ومتحكم به. لقد استهلكت نسبة معقولة من دخلك (25%+)، ولديك فائض جيد. الهدف هو تحويل هذا الفائض إلى أصول مدرة للدخل.";
+                    immediateFocus = "تطبيق إستراتيجية 'ادفع لنفسك أولاً': تحويل نسبة ثابتة (20% على الأقل) من الدخل للادخار والاستثمار فوراً عند استلام الراتب، والعمل ضمن حدود المتبقي.";
+                } else {
+                    // أقل من 25%: وضع ممتاز ومتميز
+                    statusDescription = "أداء مالي ممتاز ومتميز! نسبة المصروفات منخفضة جداً وتدل على وعي وتحكم مالي عالٍ. أنت الآن في مرحلة النمو ومضاعفة الأصول.";
+                    immediateFocus = "التحول من الادخار إلى الاستثمار: استكشاف الفرص الاستثمارية التي تناسب أهدافك (مثل صناديق المؤشرات أو الأسهم) لضمان نمو ثروتك بمعدل يفوق التضخم.";
+                }
+
+                // **3. إعداد محتوى الـ API**
+                const systemPrompt = "Act as a highly strategic and motivational financial coach (مستشار مالي). Your goal is to provide a comprehensive, personalized, and structured action plan based on the user's spending ratio and immediate focus. The response must be written in high-quality, professional Arabic. Do not include any greetings or external commentary. Focus on providing a clear, structured advice plan using Markdown.";
+                
+                const userQuery = `بناءً على ملخص أدائي المالي، الذي يظهر أنني أنفقت ما نسبته **${(spendingRatio * 100).toFixed(1)}%** من إجمالي إيراداتي، مما يضعني في وضع: **${statusDescription}**. 
+                
+                الرجاء توليد خطة نصيحة مالية مخصصة ومحفزة باللغة العربية. الخطة يجب أن تركز بشكل خاص على **${immediateFocus}**، وتغطي ثلاث نقاط رئيسية (باستخدام عناوين Markdown): 
+                
+                **1. تحليل الوضع الحالي والمخاطر.** (اذكر النسبة والمبلغ ومخاطر استمرار هذا النمط)
+                **2. توصيات فورية وخطوات عملية (هذا الشهر).** (أعطِ 3-4 خطوات واضحة ومحددة بناءً على التركيز الفوري)
+                **3. استراتيجية الادخار والنمو طويلة الأجل.** (ركز على كيفية تعزيز الأهداف والاستثمار)
+
+                تفاصيل البيانات:
+                - الرصيد الإجمالي الحالي: ${formatCurrency(summary.totalBalance)}
+                - إجمالي المصروفات: ${formatCurrency(summary.totalExpenses)}
+                - إجمالي الإيرادات: ${formatCurrency(summary.totalIncome)}
+                - نسبة الإنفاق على الرفاهية (من إجمالي المصروفات): ${summary.luxuryPercentage.toFixed(1)}%
+                - الأيام المتبقية في دورة الشهر (30 يوم): ${summary.daysRemaining} يوم
+                - أعلى 5 مصروفات للرفاهية (للمراجعة): ${summary.top5LuxuryExpenses.join('; ')}`;
+                
+                const apiKey = ""; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`API call failed with status: ${response.status}`);
+                }
+
+                const result = await response.json();
+                const text = result.candidates?.[0]?.content?.parts?.[0]?.text || "تعذر توليد النصيحة.";
+                
+                adviceContentEl.innerHTML = marked.parse(text); 
+
+            } catch (error) {
+                console.error("Error generating advice:", error);
+                adviceContentEl.innerHTML = `<p class="text-red-600">حدث خطأ أثناء توليد الخطة. تأكد من اتصالك بالإنترنت ومن وجود بيانات معاملات: ${error.message}</p>`;
+            } finally {
+                adviceLoadingEl.classList.add('hidden');
+                generateAdviceBtn.disabled = false;
+                generateAdviceBtn.textContent = 'توليد خطة نصيحة مخصصة';
+            }
+        }
+        
+
+        // **9. تهيئة التطبيق ومعالجة الأحداث** ----------------------------------------------------------------
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initApp();
+            transactionForm.addEventListener('submit', addTransaction);
+            goalForm.addEventListener('submit', addSavingGoal); 
+            
+            generateAdviceBtn.addEventListener('click', generateFinancialAdvice);
+            
+            navItems.forEach(item => {
+                item.addEventListener('click', () => {
+                    navigate(item.getAttribute('data-target'));
+                });
+            });
+
+            // معالجة اختيار نوع المعاملة
+            document.querySelectorAll('.type-selector').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    document.querySelectorAll('.type-selector').forEach(b => {
+                        b.classList.remove('selected', 'border-4', 'border-digi-danger', 'border-digi-secondary', 'bg-red-50', 'bg-teal-50');
+                        b.classList.add('border-2', 'border-gray-300');
+                    });
+                    
+                    e.currentTarget.classList.add('selected', 'border-4');
+                     if(e.currentTarget.getAttribute('data-type') === 'expense') {
+                        e.currentTarget.classList.add('border-digi-danger', 'bg-red-50');
+                        e.currentTarget.classList.remove('text-digi-secondary');
+                        document.querySelector('.behavior-selector[data-behavior="essential"]').click();
+                    } else {
+                        e.currentTarget.classList.add('border-digi-secondary', 'bg-teal-50');
+                        e.currentTarget.classList.remove('text-digi-danger');
+                    }
+                    e.currentTarget.classList.remove('border-gray-300');
+
+
+                    selectedTransactionType = e.currentTarget.getAttribute('data-type');
+                    renderCategoryCards();
+                });
+            });
+            
+            // معالجة اختيار النوع السلوكي
+            document.querySelectorAll('.behavior-selector').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    document.querySelectorAll('.behavior-selector').forEach(b => {
+                        b.classList.remove('selected');
+                        b.style.color = COLORS.primary; 
+                        b.style.backgroundColor = COLORS.background;
+                    });
+                    
+                    e.currentTarget.classList.add('selected');
+                    selectedBehavioralType = e.currentTarget.getAttribute('data-behavior');
+
+                    if (selectedBehavioralType === 'essential') {
+                         e.currentTarget.style.backgroundColor = COLORS.success;
+                         e.currentTarget.style.color = 'white';
+                    } else if (selectedBehavioralType === 'luxury') {
+                         e.currentTarget.style.backgroundColor = COLORS.danger;
+                         e.currentTarget.style.color = 'white';
+                    }
+                });
+                
+                if (btn.getAttribute('data-behavior') === selectedBehavioralType) {
+                    btn.classList.add('selected');
+                    btn.style.backgroundColor = COLORS.success; 
+                    btn.style.color = 'white';
+                }
+            });
+
+        });
+
+    </script>
+</body>
+</html>
